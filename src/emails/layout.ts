@@ -13,7 +13,23 @@ export type EmailTree = {
   unit?: string | null;
   city?: string | null;
   note?: string | null;
+  /**
+   * The donor's private link for this tree. When it is set, the address list
+   * shows buttons for changing the address, the driver note, or cancelling.
+   */
+  manageUrl?: string | null;
 };
+
+/** What each button under a pickup address opens on the donor's pickup page. */
+export type PickupAction = "address" | "instructions" | "cancel";
+
+export function pickupActionUrl(manageUrl: string, action: PickupAction): string {
+  return `${manageUrl}?do=${action}`;
+}
+
+export function instructionsLabel(tree: EmailTree): string {
+  return tree.note?.trim() ? "Edit pickup instructions" : "Add pickup instructions";
+}
 
 export type BuiltEmail = {
   subject: string;
@@ -149,6 +165,38 @@ export function button(label: string, href: string, variant: "solid" | "outline"
 </table>`;
 }
 
+/**
+ * A button as wide as the card, for stacking a few choices under each other.
+ * `quiet` is for the choice we would rather the donor didn't need.
+ */
+export function wideButton(label: string, href: string, variant: "outline" | "quiet" = "outline"): string {
+  const quiet = variant === "quiet";
+  const border = quiet ? COLOR.line : COLOR.green;
+  const text = quiet ? COLOR.soft : COLOR.greenDeep;
+  return `
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+  <tr>
+    <td class="${quiet ? "line" : "outline"}" align="center" style="border:2px solid ${border};border-radius:999px;">
+      <a class="${quiet ? "soft" : "outline-text"}" href="${esc(href)}" style="display:block;padding:12px 20px;font-family:${FONT};font-size:16px;line-height:1.25;font-weight:700;color:${text};text-decoration:none;text-align:center;border-radius:999px;">${esc(label)}</a>
+    </td>
+  </tr>
+</table>`;
+}
+
+/** The three things a donor can do to a pickup, as stacked buttons. */
+function treeActions(tree: EmailTree): string {
+  const url = tree.manageUrl?.trim();
+  if (!url) return "";
+  const gap = `<div style="height:8px;line-height:8px;font-size:0;">&nbsp;</div>`;
+  return `
+      <div style="height:14px;line-height:14px;font-size:0;">&nbsp;</div>
+      ${wideButton("Edit pickup address", pickupActionUrl(url, "address"))}
+      ${gap}
+      ${wideButton(instructionsLabel(tree), pickupActionUrl(url, "instructions"))}
+      ${gap}
+      ${wideButton("Cancel pickup", pickupActionUrl(url, "cancel"), "quiet")}`;
+}
+
 /** The numbered list from the site's confirmation page. Items are trusted markup. */
 export function steps(items: string[]): string {
   const rows = items
@@ -191,6 +239,8 @@ export function pickupDateStrip(): string {
 
 /** Pickup addresses, each with its unit and the note the donor left for drivers. */
 export function treeList(trees: EmailTree[]): string {
+  // Trees with buttons under them need more room between one and the next.
+  const gap = trees.some((tree) => tree.manageUrl) ? 22 : 14;
   const rows = trees
     .map((tree, i) => {
       const last = i === trees.length - 1;
@@ -202,15 +252,15 @@ export function treeList(trees: EmailTree[]): string {
         ? `<p class="soft" style="margin:2px 0 0;font-size:16px;line-height:1.45;color:${COLOR.soft};">Unit ${esc(tree.unit.trim())}</p>`
         : "";
       const note = tree.note?.trim()
-        ? `<p class="soft" style="margin:6px 0 0;font-size:15px;line-height:1.45;color:${COLOR.soft};"><span class="ink" style="font-weight:700;color:${COLOR.ink};">Note for our drivers:</span> ${esc(tree.note.trim())}</p>`
+        ? `<p class="soft" style="margin:6px 0 0;font-size:15px;line-height:1.45;color:${COLOR.soft};"><span class="ink" style="font-weight:700;color:${COLOR.ink};">${tree.manageUrl ? "Pickup instructions" : "Note for our drivers"}:</span> ${esc(tree.note.trim())}</p>`
         : "";
       return `
   <tr>
-    <td class="line" style="padding:${i === 0 ? 0 : 14}px 0 ${last ? 0 : 14}px;${last ? "" : `border-bottom:1px solid ${COLOR.line};`}">
+    <td class="line" style="padding:${i === 0 ? 0 : gap}px 0 ${last ? 0 : gap}px;${last ? "" : `border-bottom:1px solid ${COLOR.line};`}">
       ${label}
       <p class="ink" style="margin:0;font-size:17px;line-height:1.4;font-weight:700;color:${COLOR.ink};">${esc(addressLine(tree))}</p>
       ${unit}
-      ${note}
+      ${note}${treeActions(tree)}
     </td>
   </tr>`;
     })
@@ -225,10 +275,20 @@ export function treeListText(trees: EmailTree[]): string {
     .map((tree, i) => {
       const lines = [`${trees.length > 1 ? `Tree ${i + 1}: ` : ""}${addressLine(tree)}`];
       if (tree.unit?.trim()) lines.push(`  Unit ${tree.unit.trim()}`);
-      if (tree.note?.trim()) lines.push(`  Note for our drivers: ${tree.note.trim()}`);
+      const url = tree.manageUrl?.trim();
+      if (tree.note?.trim()) {
+        lines.push(`  ${url ? "Pickup instructions" : "Note for our drivers"}: ${tree.note.trim()}`);
+      }
+      if (url) {
+        lines.push(
+          `  Edit pickup address: ${pickupActionUrl(url, "address")}`,
+          `  ${instructionsLabel(tree)}: ${pickupActionUrl(url, "instructions")}`,
+          `  Cancel pickup: ${pickupActionUrl(url, "cancel")}`,
+        );
+      }
       return lines.join("\n");
     })
-    .join("\n");
+    .join(trees.some((tree) => tree.manageUrl) ? "\n\n" : "\n");
 }
 
 export function textFooter(): string {

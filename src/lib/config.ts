@@ -21,7 +21,28 @@ export const EVENT = {
   /** Where the site is published. Emails link here and load their images from here. */
   siteUrl: "https://xmaswrapup.ca",
   charityName: "London Food Bank",
+  /**
+   * Donors can change or cancel a pickup through their link until this
+   * moment (Eastern time). After it the link still shows their details, but
+   * changes have to go through the contact email.
+   */
+  changesCloseAt: "2027-01-09T07:00:00-05:00",
+  /** Shown to donors in place of the moment above. */
+  changesCloseLabel: "7 AM on pickup day",
 } as const;
+
+/** Whether donors can still change or cancel pickups through their link. */
+export function changesAreOpen(now: Date = new Date()): boolean {
+  return now.getTime() < new Date(EVENT.changesCloseAt).getTime();
+}
+
+/**
+ * The address the pickup links and email images point at. Set SITE_URL while
+ * the site lives somewhere other than `EVENT.siteUrl` (a subdomain, say).
+ */
+export function siteUrl(): string {
+  return (process.env.SITE_URL || EVENT.siteUrl).replace(/\/$/, "");
+}
 
 export const SERVICE_AREA = {
   /** Downtown London, Ontario. */

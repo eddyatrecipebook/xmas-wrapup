@@ -1,13 +1,7 @@
 import { connection } from "next/server";
 import { getPaidPickups } from "@/lib/admin";
 import { EVENT } from "@/lib/config";
-
-function cell(value: string | number | boolean | null): string {
-  let text = value === null ? "" : String(value);
-  // Stop spreadsheet apps from treating donor-typed text as a formula.
-  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
-  return `"${text.replace(/"/g, '""')}"`;
-}
+import { csvCell as cell } from "@/lib/csv";
 
 /** CSV of every paid, non-cancelled pickup, ready to import into Dispatch. */
 export async function GET() {
@@ -33,6 +27,8 @@ export async function GET() {
     "Tax Receipt",
     "Registered At",
     "Registration ID",
+    "Order ID",
+    "Changed By Donor",
   ];
 
   const lines = rows
@@ -54,6 +50,8 @@ export async function GET() {
         r.registrationTotal >= EVENT.receiptThreshold ? "Yes" : "No",
         r.registeredAt,
         r.registrationId,
+        r.orderRef,
+        r.donorUpdatedAt ?? "",
       ]
         .map(cell)
         .join(","),

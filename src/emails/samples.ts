@@ -1,3 +1,4 @@
+import { siteUrl } from "@/lib/config";
 import type { BuiltEmail, EmailOptions } from "./layout";
 import { confirmationEmail } from "./confirmation";
 import { pickupReminderEmail } from "./pickupReminder";
@@ -17,6 +18,14 @@ const TWO_TREES = [
   },
   { address: "52 Askin St", unit: "3", city: "London" },
 ];
+
+/** The same trees with made-up pickup links, as the reminder sends them. */
+function withLinks<T extends { address: string }>(trees: T[], base: string) {
+  return trees.map((tree, i) => ({
+    ...tree,
+    manageUrl: `${base.replace(/\/$/, "")}/pickup/sample-${i + 1}`,
+  }));
+}
 
 export const EMAIL_PREVIEWS = {
   confirmation: {
@@ -59,7 +68,7 @@ export const EMAIL_PREVIEWS = {
         pickupReminderEmail(
           {
             firstName: "Maya",
-            trees: ONE_TREE,
+            trees: withLinks(ONE_TREE, options.assetBase ?? siteUrl()),
             registrationId: "3f9a2c1b-7d44-4e0a-9b1f-5c2e8a6d0f13",
           },
           options,
@@ -68,7 +77,7 @@ export const EMAIL_PREVIEWS = {
         pickupReminderEmail(
           {
             firstName: "Maya",
-            trees: TWO_TREES,
+            trees: withLinks(TWO_TREES, options.assetBase ?? siteUrl()),
             registrationId: "3f9a2c1b-7d44-4e0a-9b1f-5c2e8a6d0f13",
           },
           options,

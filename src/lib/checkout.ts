@@ -44,6 +44,46 @@ export function phoneDigits(value: string): string {
 }
 
 /**
+ * Checks one pickup address: it has to be filled in and inside the pickup
+ * area, by its coordinates when it was chosen from the suggestions, or by its
+ * community when it was typed in.
+ */
+export function parseTree(
+  raw: unknown,
+): { ok: true; tree: TreeInput } | { ok: false; problem: "missing" | "far" } {
+  const t = (raw ?? {}) as Record<string, unknown>;
+  const address = text(t.address, 240);
+  if (address.length < 5) {
+    return { ok: false, problem: "missing" };
+  }
+  const lat = finite(t.lat);
+  const lng = finite(t.lng);
+  const city = text(t.city, 80);
+  if (lat !== undefined && lng !== undefined) {
+    if (!isInServiceArea({ lat, lng })) {
+      return { ok: false, problem: "far" };
+    }
+  } else if (
+    !SERVICE_AREA.communities.some((c) => c.toLowerCase() === city.toLowerCase())
+  ) {
+    return { ok: false, problem: "far" };
+  }
+  return {
+    ok: true,
+    tree: {
+      address,
+      unit: text(t.unit, 40),
+      note: text(t.note, 300),
+      city,
+      postalCode: text(t.postalCode, 12),
+      lat,
+      lng,
+      placeId: text(t.placeId, 200),
+    },
+  };
+}
+
+/**
  * Checks everything the browser sent before any spot is reserved or any
  * payment is created. Returns the cleaned input, or a message for the donor.
  */
@@ -68,41 +108,17 @@ export function parseCheckout(
 
   const trees: TreeInput[] = [];
   for (const raw of rawTrees) {
-    const t = (raw ?? {}) as Record<string, unknown>;
-    const address = text(t.address, 240);
-    if (address.length < 5) {
-      return { ok: false, error: "Please enter a pickup address for each tree." };
-    }
-    const lat = finite(t.lat);
-    const lng = finite(t.lng);
-    const city = text(t.city, 80);
-    if (lat !== undefined && lng !== undefined) {
-      if (!isInServiceArea({ lat, lng })) {
-        return {
-          ok: false,
-          error: `One of the addresses looks a little far outside London. Email ${EVENT.contactEmail} and we'll let you know if we can reach you.`,
-        };
-      }
-    } else if (
-      !SERVICE_AREA.communities.some(
-        (c) => c.toLowerCase() === city.toLowerCase(),
-      )
-    ) {
+    const result = parseTree(raw);
+    if (!result.ok) {
       return {
         ok: false,
-        error: `One of the addresses looks a little far outside London. Email ${EVENT.contactEmail} and we'll let you know if we can reach you.`,
+        error:
+          result.problem === "missing"
+            ? "Please enter a pickup address for each tree."
+            : `One of the addresses looks a little far outside London. Email ${EVENT.contactEmail} and we'll let you know if we can reach you.`,
       };
     }
-    trees.push({
-      address,
-      unit: text(t.unit, 40),
-      note: text(t.note, 300),
-      city,
-      postalCode: text(t.postalCode, 12),
-      lat,
-      lng,
-      placeId: text(t.placeId, 200),
-    });
+    trees.push(result.tree);
   }
 
   const amountPerTree = finite(b.amountPerTree);

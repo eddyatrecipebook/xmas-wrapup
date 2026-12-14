@@ -22,6 +22,7 @@ async function Pickups() {
   const registrations = new Map(rows.map((r) => [r.registrationId, r.registrationTotal]));
   const raised = [...registrations.values()].reduce((sum, v) => sum + v, 0);
   const average = active.length ? raised / active.length : 0;
+  const changed = rows.filter((r) => r.donorUpdatedAt).length;
 
   return (
     <>
@@ -31,9 +32,14 @@ async function Pickups() {
         </span>
         <span>{formatDollars(Math.round(raised))} raised</span>
         <span>{formatDollars(Math.round(average * 100) / 100)} average per tree</span>
+      </div>
+      <nav className="admin__stats" aria-label="Admin tools">
+        <Link href="/admin/import">Load the pickup list</Link>
+        <Link href="/admin/reminders">Send pickup reminders</Link>
+        <Link href="/admin/changes">Changes from donors{changed > 0 ? ` (${changed})` : ""}</Link>
         <a href="/admin/export">Download CSV for Dispatch</a>
         <Link href="/admin/emails">Preview donor emails</Link>
-      </div>
+      </nav>
       <div className="admin__table-wrap">
         <table>
           <thead>
@@ -46,6 +52,8 @@ async function Pickups() {
               <th>Note</th>
               <th>Donation</th>
               <th>Status</th>
+              <th>Changed by donor</th>
+              <th>Pickup link</th>
             </tr>
           </thead>
           <tbody>
@@ -61,6 +69,21 @@ async function Pickups() {
                 <td>{r.note}</td>
                 <td>{formatDollars(r.donationPerTree)}</td>
                 <td>{r.treeStatus}</td>
+                <td>
+                  {r.donorUpdatedAt &&
+                    new Date(r.donorUpdatedAt).toLocaleString("en-CA", {
+                      timeZone: "America/Toronto",
+                      month: "short",
+                      day: "numeric",
+                      hour: "numeric",
+                      minute: "2-digit",
+                    })}
+                </td>
+                <td>
+                  <a href={`/pickup/${r.token}`} target="_blank" rel="noreferrer">
+                    Open
+                  </a>
+                </td>
               </tr>
             ))}
           </tbody>

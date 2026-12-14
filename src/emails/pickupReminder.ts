@@ -1,4 +1,4 @@
-import { EVENT } from "@/lib/config";
+import { EVENT, siteUrl } from "@/lib/config";
 import {
   COLOR,
   type BuiltEmail,
@@ -25,7 +25,11 @@ export type PickupReminderEmailData = {
   firstName: string;
   /** Only the trees still on the list (not cancelled ones). */
   trees: EmailTree[];
-  registrationId: string;
+  /**
+   * Gives the donor a confirmation number to quote. Leave it out for pickups
+   * that were booked somewhere else, where that number would mean nothing.
+   */
+  registrationId?: string;
 };
 
 function helpRow(title: string, body: string, action: string, last = false): string {
@@ -44,12 +48,13 @@ export function pickupReminderEmail(
   data: PickupReminderEmailData,
   options: EmailOptions = {},
 ): BuiltEmail {
-  const assetBase = (options.assetBase ?? EVENT.siteUrl).replace(/\/$/, "");
+  const assetBase = (options.assetBase ?? siteUrl()).replace(/\/$/, "");
   const count = data.trees.length;
   const one = count === 1;
   const name = data.firstName.trim();
-  const number = confirmationNumber(data.registrationId);
-  const reference = `Confirmation number: ${number}\n\n`;
+  const number = data.registrationId ? confirmationNumber(data.registrationId) : "";
+  const reference = number ? `Confirmation number: ${number}\n\n` : undefined;
+  const canChange = data.trees.some((tree) => tree.manageUrl);
 
   const subject = `Tomorrow: have your tree${one ? "" : "s"} at the curb by 7 AM`;
   const preheader = one
@@ -78,23 +83,34 @@ export function pickupReminderEmail(
 
   const where = card(`
     ${subheading("Where we're collecting")}
+    ${
+      canChange
+        ? `<p class="soft" style="margin:-6px 0 16px;font-size:16px;line-height:1.5;color:${COLOR.soft};">Please check ${one ? "this is" : "these are"} right. You can make changes until ${esc(EVENT.changesCloseLabel)}.</p>`
+        : ""
+    }
     ${treeList(data.trees)}
   `);
 
-  const help = card(`
-    ${subheading("If plans change")}
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-      ${helpRow(
-        "Tree still at the curb after midnight?",
-        "Let us know and we&rsquo;ll come back for it on Sunday.",
-        link("Report a missed tree", mailto("Report a missed tree", reference)),
-      )}
-      ${helpRow(
+  const missed = helpRow(
+    "Tree still at the curb after midnight?",
+    "Let us know and we&rsquo;ll come back for it on Sunday.",
+    link("Report a missed tree", mailto("Report a missed tree", reference)),
+    canChange,
+  );
+  // Without pickup links, cancelling is done by email as well.
+  const cancelByEmail = canChange
+    ? ""
+    : helpRow(
         "Don't need the pickup any more?",
         "Tell us and we&rsquo;ll save our volunteers a trip.",
         link("Cancel my pickup", mailto("Cancel my pickup", reference)),
         true,
-      )}
+      );
+  const help = card(`
+    ${subheading(canChange ? "If we miss your tree" : "If plans change")}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+      ${missed}
+      ${cancelByEmail}
     </table>
   `);
 
@@ -128,10 +144,19 @@ export function pickupReminderEmail(
     "WHERE WE'RE COLLECTING",
     treeListText(data.trees),
     "",
-    "IF PLANS CHANGE",
-    `Tree still at the curb after midnight? Email ${EVENT.contactEmail} and we'll come back for it on Sunday.`,
-    `Don't need the pickup any more? Email ${EVENT.contactEmail} and we'll save our volunteers a trip.`,
-    `Your confirmation number is ${number}.`,
+    ...(canChange
+      ? [
+          `You can change or cancel ${one ? "this pickup" : "a pickup"} with the links above until ${EVENT.changesCloseLabel}.`,
+          "",
+          "IF WE MISS YOUR TREE",
+          `Tree still at the curb after midnight? Email ${EVENT.contactEmail} and we'll come back for it on Sunday.`,
+        ]
+      : [
+          "IF PLANS CHANGE",
+          `Tree still at the curb after midnight? Email ${EVENT.contactEmail} and we'll come back for it on Sunday.`,
+          `Don't need the pickup any more? Email ${EVENT.contactEmail} and we'll save our volunteers a trip.`,
+        ]),
+    ...(number ? [`Your confirmation number is ${number}.`] : []),
     "",
     `Thank you for supporting the ${EVENT.charityName}.`,
     "",
