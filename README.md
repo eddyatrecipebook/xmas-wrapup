@@ -18,6 +18,7 @@ Built with Next.js (hosted on Vercel), Supabase (database) and Stripe
 | `src/app/api/stripe/webhook/` | Stripe calls this when a payment succeeds. |
 | `src/app/admin/` | Password-protected pickup list and CSV export for Dispatch. |
 | `supabase/migrations/` | Database tables and the spot-counting rules. |
+| `supabase/functions/sheet-sync/` | Copies this season's Square orders into the private widget sheet every five minutes. |
 
 ## Setting up
 
@@ -49,3 +50,42 @@ If the payment is never completed the spots are released automatically. The
 cap and the hold time live in the `settings` table, so they can be changed
 without a redeploy; set `registration_open` to `false` there to close
 registration early.
+
+## The widget sheet
+
+While registration runs on Square, `supabase/functions/sheet-sync` keeps a
+private Google Sheet up to date for an iPhone Home Screen widget. Every five
+minutes the database's scheduler calls the function; it reads the season's
+orders and payments from Square, works out both tabs, and replaces them in one
+write. If Square or Google fails, the sheet keeps what it had.
+
+- **Latest**: the newest 40 paid orders, newest first: `created_at` (UTC),
+  `amount` (net of refunds), `ly` (`new`, `more`, `same` or `less` against the
+  same donor's donation last season) and `ly_amount`.
+- **Season**: `raised`, `orders`, last season's `ly_raised` and `ly_orders` at
+  the same point in its campaign, and `synced_at`.
+
+No names, emails, addresses or order numbers reach the sheet. The rules for
+which orders count and who is the same donor are the season dashboard's.
+
+Two secrets, set in Supabase under Edge Functions → Secrets and nowhere else:
+`SQUARE_ACCESS_TOKEN` and `GOOGLE_SERVICE_ACCOUNT_JSON` (the service account's
+whole key file). The sheet is shared with that service account as an editor
+and with nobody else.
+
+Settings are rows in the private `sheet_sync_config` table: `sheet_id`,
+`location_id`, `season_start` (midnight on opening day), `function_url` and
+`sync_key`. `sheet_sync_runs` has one line per sync for the past week.
+
+For a new season: set `season_start`, then rebuild what the sync knows about
+past donors with `scripts/sheet-sync/build-donor-index.mjs` (Node 22.18 or
+later) from the dashboard's past-donations file, set a `load_key` row in the
+settings, and send the output once:
+
+```bash
+curl -X POST "$FUNCTION_URL?load=donors" -H "x-load-key: $LOAD_KEY" \
+  -H "Content-Type: application/json" --data-binary @donor-index.json
+```
+
+The key is deleted as soon as it has been used. The donor file and the index
+describe real people and must never be committed.
